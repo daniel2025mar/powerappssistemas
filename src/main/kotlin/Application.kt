@@ -8,22 +8,19 @@ import io.ktor.server.response.*
 import io.ktor.server.request.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.serialization.kotlinx.json.*
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import io.ktor.http.ContentType
-import io.ktor.http.HttpStatusCode
-
 
 // 🔹 Requests
-@Serializable
+@kotlinx.serialization.Serializable
 data class LicenseRequest(
     val email: String,
     val key: String,
     val type: String // "FREE" ou "PRO"
 )
 
-@Serializable
+@kotlinx.serialization.Serializable
 data class LicencaRequest(val email: String)
 
 // 🔹 Função para gerar licenças PRO
@@ -41,7 +38,10 @@ fun generateProLicenses(count: Int = 100): List<License> {
 
 // 🔹 Main
 fun main() {
-    // Adiciona licença FREE se não existir
+    // Porta dinâmica do Render
+    val port = System.getenv("PORT")?.toInt() ?: 9090
+
+    // Adiciona licença FREE inicial se não existir
     if (LicenseRepository.getAll().isEmpty()) {
         LicenseRepository.addLicense(License("user1@test.com", "FREE123", LicenseType.FREE))
     }
@@ -50,7 +50,8 @@ fun main() {
     val proLicenses = generateProLicenses(100)
     proLicenses.forEach { LicenseRepository.addLicense(it) }
 
-    embeddedServer(Netty, port = 9090, host = "0.0.0.0") {
+    // Inicializa servidor Ktor
+    embeddedServer(Netty, port = port, host = "0.0.0.0") {
         module()
     }.start(wait = true)
 }
@@ -64,34 +65,31 @@ fun Application.module() {
     routing {
         get("/") {
             call.respondText("""
-        <!DOCTYPE html>
-        <html lang="pt-br">
-        <head>
-            <meta charset="UTF-8">
-            <title>Servidor de Licenças</title>
-            <style>
-                body {
-                    display: flex;
-                    justify-content: center;
-                    align-items: center;
-                    height: 100vh;
-                    margin: 0;
-                    font-family: Arial, sans-serif;
-                    background-color: black;
-                    color: white;
-                }
-                h1 {
-                    font-size: 2em;
-                }
-            </style>
-        </head>
-        <body>
-            <h1>Servidor em teste </h1>
-        </body>
-        </html>
-    """.trimIndent(), ContentType.Text.Html)
+                <!DOCTYPE html>
+                <html lang="pt-br">
+                <head>
+                    <meta charset="UTF-8">
+                    <title>Servidor de Licenças</title>
+                    <style>
+                        body {
+                            display: flex;
+                            justify-content: center;
+                            align-items: center;
+                            height: 100vh;
+                            margin: 0;
+                            font-family: Arial, sans-serif;
+                            background-color: black;
+                            color: white;
+                        }
+                        h1 { font-size: 2em; }
+                    </style>
+                </head>
+                <body>
+                    <h1>Servidor em teste ✅</h1>
+                </body>
+                </html>
+            """.trimIndent(), ContentType.Text.Html)
         }
-
 
         get("/free") {
             val key = call.request.queryParameters["key"] ?: ""
@@ -137,16 +135,13 @@ fun Application.module() {
             call.respondText(json, ContentType.Application.Json)
         }
 
-        // 🔹 Rota para retornar licença vinculada ao e-mail
         post("/obterLicenca") {
             val request = call.receive<LicencaRequest>()
             val license = LicenseRepository.getAll().find { it.email == request.email }
 
             if (license != null) {
-                // Retorna a licença vinculada ao e-mail
                 call.respond(license)
             } else {
-                // Caso não encontre, cria uma FREE automaticamente e retorna
                 val freeLicense = License(request.email, "FREE-${(100000..999999).random()}", LicenseType.FREE)
                 LicenseRepository.addLicense(freeLicense)
                 call.respond(freeLicense)
